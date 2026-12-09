@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<!--
+  KernelSU 浮动底栏 · Web 复刻
+  参考 tiann/KernelSU:
+    manager/app/src/main/java/me/weishu/kernelsu/ui/component/FloatingBottomBar.kt
+    manager/app/src/main/java/me/weishu/kernelsu/ui/component/liquid/Lens.kt
+  参数：容器 surfaceContainer 40% + 4dp 模糊 + 24dp 边缘透镜（24dp 位移）
+        选中块 10% 白 + 边缘光；底栏 64dp 高、4dp 内边距、圆角胶囊
+-->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f14">
+<title>KernelSU · 浮动底栏复刻</title>
+<style>
+  :root {
+    --bar-h: 64px;
+    --bar-w: min(400px, calc(100vw - 56px));
+    --surface: 28, 27, 31;       /* surfaceContainer（暗色） */
+    --surface-a: .40;
+    --accent: #4d9dff;
+    --text: #f2f3f5;
+    --muted: rgba(242, 243, 245, .6);
+    --line: rgba(255, 255, 255, .09);
+    --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "PingFang SC", "Segoe UI", sans-serif;
+    color: var(--text); overflow-x: hidden;
+    background:
+      radial-gradient(55% 42% at 16% 6%, rgba(76, 110, 245, .55) 0%, transparent 62%),
+      radial-gradient(48% 36% at 88% 16%, rgba(0, 188, 212, .38) 0%, transparent 60%),
+      radial-gradient(50% 38% at 24% 74%, rgba(147, 51, 234, .32) 0%, transparent 62%),
+      radial-gradient(55% 40% at 92% 94%, rgba(34, 197, 94, .26) 0%, transparent 60%),
+      linear-gradient(180deg, #10131c 0%, #0b0d13 60%, #080a0f 100%);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app {
+    position: relative; z-index: 1;
+    max-width: 520px; margin: 0 auto;
+    padding: 0 20px calc(var(--bar-h) + var(--safe-b) + 88px);
+  }
+  .app svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .page { display: none; animation: page-in .3s cubic-bezier(.22, 1, .36, 1); }
+  .page.is-active { display: block; }
+  @keyframes page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+  .head { padding: 64px 2px 20px; }
+  .head .eyebrow { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+  .head h1 { margin-top: 8px; font-size: 32px; font-weight: 700; letter-spacing: -.02em; }
+  .head p { margin-top: 8px; font-size: 14px; color: var(--muted); line-height: 1.5; }
+
+  .card {
+    border-radius: 22px; padding: 20px;
+    background: rgba(255, 255, 255, .055);
+    border: 1px solid var(--line);
+  }
+  .status { display: flex; align-items: center; gap: 14px; }
+  .status .ic {
+    width: 46px; height: 46px; border-radius: 15px; flex: none;
+    display: grid; place-items: center;
+    background: rgba(77, 157, 255, .16); color: var(--accent);
+  }
+  .status .ic svg { width: 24px; height: 24px; }
+  .status h2 { font-size: 17px; font-weight: 650; }
+  .status p { margin-top: 3px; font-size: 12.5px; color: var(--muted); }
+  .pill {
+    margin-left: auto; font-size: 12px; font-weight: 600;
+    padding: 6px 12px; border-radius: 999px;
+    color: #7ee2a8; background: rgba(46, 204, 113, .14);
+  }
+
+  .section-title { margin: 24px 2px 10px; font-size: 12.5px; font-weight: 600; letter-spacing: .05em; color: var(--muted); }
+
+  .list { display: grid; gap: 10px; }
+  .row {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px 16px; border-radius: 18px;
+    background: rgba(255, 255, 255, .05);
+    border: 1px solid var(--line);
+  }
+  .row .dot {
+    width: 36px; height: 36px; border-radius: 11px; flex: none;
+    display: grid; place-items: center; background: rgba(255, 255, 255, .08);
+  }
+  .row .dot svg { width: 18px; height: 18px; }
+  .row .txt { flex: 1; min-width: 0; }
+  .row .txt b { display: block; font-size: 14px; font-weight: 600; }
+  .row .txt span { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+  .row .value { font-size: 12px; color: var(--muted); }
+
+  .mod {
+    display: grid; gap: 3px; padding: 16px; border-radius: 18px;
+    background: rgba(255, 255, 255, .05); border: 1px solid var(--line);
+  }
+  .mod b { font-size: 14px; font-weight: 600; }
+  .mod span { font-size: 12px; color: var(--muted); }
+
+  /* 开关 */
+  .switch { width: 42px; height: 24px; border-radius: 999px; background: rgba(255, 255, 255, .16); position: relative; flex: none; }
+  .switch::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
+    border-radius: 50%; background: #fff; transition: transform .2s;
+  }
+  .switch.on { background: var(--accent); }
+  .switch.on::after { transform: translateX(18px); }
+
+  /* ─────────── KernelSU 浮动底栏 ─────────── */
+  .ksu-bar {
+    position: fixed; left: 50%; z-index: 10;
+    bottom: calc(28px + var(--safe-b));
+    transform: translateX(calc(-50% + var(--panel-x, 0px)));
+    width: var(--bar-w); height: var(--bar-h);
+    border-radius: calc(var(--bar-h) / 2);
+    /* 容器：surfaceContainer 40% + 4dp 模糊 + 边缘透镜 */
+    background: rgba(var(--surface), var(--surface-a));
+    backdrop-filter: url(#ksu-lens) blur(4px) saturate(1.8) brightness(1.02);
+    -webkit-backdrop-filter: blur(18px) saturate(1.8);
+    box-shadow:
+      0 10px 26px rgba(0, 0, 0, .28),
+      inset 0 0 0 1px rgba(255, 255, 255, .12),
+      inset 0 1px 0 rgba(255, 255, 255, .30),
+      inset 0 -1px 0 rgba(255, 255, 255, .07);
+    display: flex; align-items: center; padding: 4px;
+    user-select: none;
+    touch-action: pan-y;
+    transition: transform .2s ease;
+  }
+  .ksu-bar.pressing { transform: translateX(calc(-50% + var(--panel-x, 0px))) scale(1.012, .982); }
+
+  /* 选中块：10% 白胶囊 + 边缘光（暗色主题） */
+  .ksu-indicator {
+    position: absolute; top: 4px; left: 4px;
+    height: calc(var(--bar-h) - 8px);
+    width: 80px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, .10);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, .16),
+      inset 0 1px 0 rgba(255, 255, 255, .30),
+      inset 0 -6px 12px rgba(0, 0, 0, .10);
+    transition: transform .42s cubic-bezier(.22, 1.25, .36, 1), width .2s ease;
+    will-change: transform;
+    z-index: 0;
+  }
+  .ksu-indicator.dragging {
+    transition: none;
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, .22),
+      inset 0 1px 0 rgba(255, 255, 255, .36),
+      inset 0 -8px 16px rgba(0, 0, 0, .14);
+  }
+
+  .ksu-tab {
+    flex: 1; min-width: 76px; height: 100%;
+    border: 0; background: none; color: rgba(242, 243, 245, .68);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    font-size: 11px; line-height: 14px; font-family: inherit; cursor: pointer;
+    position: relative; z-index: 1;
+    transition: color .2s, transform .24s cubic-bezier(.22, 1.3, .36, 1);
+  }
+  .ksu-tab svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .ksu-tab.active { color: var(--accent); font-weight: 600; }
+  .ksu-tab:focus-visible { outline: 2px solid rgba(255, 255, 255, .8); outline-offset: -8px; border-radius: 999px; }
+  .ksu-bar.pressing .ksu-tab { transform: scale(1.14); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ksu-bar, .ksu-indicator, .ksu-tab, .page { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<main class="app" id="app">
+
+  <!-- 首页 -->
+  <section class="page is-active" id="page-home" role="tabpanel">
+    <header class="head">
+      <div class="eyebrow">KernelSU</div>
+      <h1>工作正常</h1>
+      <p>基于内核的 Android Root 方案，当前设备已集成 KernelSU。</p>
+    </header>
+
+    <div class="card status">
+      <span class="ic">
+        <svg viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 7.6 7.5 9 4.4-1.4 7.5-4.4 7.5-9V6z"/><path d="m8.8 12 2.2 2.2 4.2-4.4"/></svg>
+      </span>
+      <div>
+        <h2>KernelSU 已安装</h2>
+        <p>内核版本 6.1.57-android14</p>
+      </div>
+      <span class="pill">正常</span>
+    </div>
+
+    <h2 class="section-title">设备信息</h2>
+    <ul class="list">
+      <li class="row"><span class="dot" style="color:#7cc9ff"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="3"/><path d="M10 18h4"/></svg></span><span class="txt"><b>设备</b><span>OnePlus 11 · ColorOS</span></span></li>
+      <li class="row"><span class="dot" style="color:#86efac"><svg viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h10"/><path d="M4 18h7"/></svg></span><span class="txt"><b>内核</b><span>6.1.57-android14-g9f2c</span></span></li>
+      <li class="row"><span class="dot" style="color:#c4b5fd"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/></svg></span><span class="txt"><b>管理器</b><span>v1.0.1 (12024)</span></span></li>
+    </ul>
+
+    <h2 class="section-title">快捷操作</h2>
+    <ul class="list">
+      <li class="row"><span class="dot" style="color:#ffd08a"><svg viewBox="0 0 24 24"><path d="M12 3v13"/><path d="m6.5 10.5 5.5 5.5 5.5-5.5"/><path d="M5 20h14"/></svg></span><span class="txt"><b>安装模块</b><span>从本地选择 zip 刷入</span></span><span class="value">›</span></li>
+      <li class="row"><span class="dot" style="color:#f9a8d4"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></span><span class="txt"><b>检查更新</b><span>当前已是最新版本</span></span><span class="value">›</span></li>
+    </ul>
+  </section>
+
+  <!-- 超级用户 -->
+  <section class="page" id="page-su" role="tabpanel">
+    <header class="head">
+      <div class="eyebrow">SuperUser</div>
+      <h1>超级用户</h1>
+      <p>管理被授予 Root 权限的应用。</p>
+    </header>
+    <ul class="list">
+      <li class="row"><span class="dot" style="color:#7cc9ff"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M9 8h6"/><path d="M9 12h6"/></svg></span><span class="txt"><b>MT 管理器</b><span>已授权 · 前台</span></span><span class="switch on" role="switch" aria-checked="true"></span></li>
+      <li class="row"><span class="dot" style="color:#86efac"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></span><span class="txt"><b>Scene</b><span>已授权 · 后台</span></span><span class="switch on" role="switch" aria-checked="true"></span></li>
+      <li class="row"><span class="dot" style="color:#ffd08a"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M8 12h8"/></svg></span><span class="txt"><b>Shizuku</b><span>未授权</span></span><span class="switch" role="switch" aria-checked="false"></span></li>
+      <li class="row"><span class="dot" style="color:#c4b5fd"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6z"/></svg></span><span class="txt"><b>AdAway</b><span>已授权 · 已过期</span></span><span class="switch" role="switch" aria-checked="false"></span></li>
+    </ul>
+  </section>
+
+  <!-- 模块 -->
+  <section class="page" id="page-module" role="tabpanel">
+    <header class="head">
+      <div class="eyebrow">Modules</div>
+      <h1>模块</h1>
+      <p>已安装 3 个模块。</p>
+    </header>
+    <div class="list">
+      <div class="mod"><b>Zygisk Assistant</b><span>隐藏 Zygisk 痕迹 · v2.1.3</span></div>
+      <div class="mod"><b>Tricky Store</b><span>密钥库修复 · v1.2.0</span></div>
+      <div class="mod"><b>Systemless Hosts</b><span>广告拦截 hosts · v1.0</span></div>
+    </div>
+  </section>
+
+  <!-- 设置 -->
+  <section class="page" id="page-setting" role="tabpanel">
+    <header class="head">
+      <div class="eyebrow">Settings</div>
+      <h1>设置</h1>
+      <p>管理器与内核选项。</p>
+    </header>
+    <ul class="list">
+      <li class="row"><span class="dot" style="color:#7cc9ff"><svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></span><span class="txt"><b>外观</b><span>跟随系统 · 深色</span></span><span class="value">›</span></li>
+      <li class="row"><span class="dot" style="color:#86efac"><svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M3 12h18"/></svg></span><span class="txt"><b>浮动底栏</b><span>已开启</span></span><span class="switch on" role="switch" aria-checked="true"></span></li>
+      <li class="row"><span class="dot" style="color:#c4b5fd"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8 2 2 0 1 1-2.8 2.8 1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1 2 2 0 1 1-2.8-2.8 1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4 1.6 1.6 0 0 0 1.1-2.7 2 2 0 1 1 2.8-2.8 1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1 2 2 0 1 1 2.8 2.8A1.6 1.6 0 0 0 21 9.6 2 2 0 1 1 21 14"/></svg></span><span class="txt"><b>高级设置</b><span>内核参数、日志</span></span><span class="value">›</span></li>
+    </ul>
+  </section>
+
+</main>
+
+<!-- KernelSU 浮动底栏 -->
+<nav class="ksu-bar" id="bar" role="tablist" aria-label="主导航">
+  <div class="ksu-indicator" id="indicator" aria-hidden="true"></div>
+  <button class="ksu-tab active" id="tab-0" data-i="0" role="tab" aria-selected="true" aria-controls="page-home">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/></svg>首页
+  </button>
+  <button class="ksu-tab" id="tab-1" data-i="1" role="tab" aria-selected="false" aria-controls="page-su">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 7.6 7.5 9 4.4-1.4 7.5-4.4 7.5-9V6z"/><path d="M12 9v4"/><path d="M12 16h.01"/></svg>超级用户
+  </button>
+  <button class="ksu-tab" id="tab-2" data-i="2" role="tab" aria-selected="false" aria-controls="page-module">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>模块
+  </button>
+  <button class="ksu-tab" id="tab-3" data-i="3" role="tab" aria-selected="false" aria-controls="page-setting">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1 2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4 1.6 1.6 0 0 0 1.1-2.7 2 2 0 1 1 2.8-2.8 1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1 2 2 0 1 1 2.8 2.8A1.6 1.6 0 0 0 21 9.6 2 2 0 1 1 21 14"/></svg>设置
+  </button>
+</nav>
+
+<!-- 透镜滤镜：按 KernelSU 的 rounded-rect refraction shader 生成位移贴图 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="ksu-lens" x="-12%" y="-20%" width="124%" height="140%"
+          filterUnits="objectBoundingBox" color-interpolation-filters="sRGB">
+    <feGaussianBlur in="SourceGraphic" stdDeviation="0.4" result="blur"/>
+    <feImage id="lens-map" result="map" preserveAspectRatio="none"/>
+    <feDisplacementMap id="lens-disp" in="blur" in2="map" scale="24"
+                       xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+
+<canvas id="map-canvas" width="0" height="0" style="display:none"></canvas>
+
+<script>
+const bar = document.getElementById('bar');
+const canvas = document.getElementById('map-canvas');
+const ctx = canvas.getContext('2d', { willReadFrequently: true });
+const mapImage = document.getElementById('lens-map');
+const disp = document.getElementById('lens-disp');
+
+const REFRACTION_HEIGHT = 24;   // dp
+const REFRACTION_AMOUNT = 24;   // dp
+
+function sdRoundedRect(px, py, hw, hh, r) {
+  const qx = Math.abs(px) - hw + r, qy = Math.abs(py) - hh + r;
+  return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r;
+}
+
+/* 生成 KernelSU lens shader 等价的位移贴图：
+   只在距边缘 REFRACTION_HEIGHT 的环带内产生位移，
+   d = circleMap(1 - distInside/R) * amount，方向为 SDF 外法线。 */
+function rebuildMap() {
+  const dpr = devicePixelRatio || 1;
+  const w = Math.max(2, Math.round(bar.offsetWidth * dpr));
+  const h = Math.max(2, Math.round(bar.offsetHeight * dpr));
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+
+  const hw = w / 2, hh = h / 2, r = hh;       // 胶囊：圆角 = 半高
+  const R = REFRACTION_HEIGHT * dpr;
+  const amount = REFRACTION_AMOUNT * dpr;
+
+  const img = ctx.createImageData(w, h);
+  const F = new Float32Array(w * h * 2);
+  let maxMag = 1e-6;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const cx = x - w / 2, cy = y - h / 2;
+      const sd = sdRoundedRect(cx, cy, hw, hh, r);
+      const inside = -sd;                      // 距边缘的内部距离
+      if (inside < R) {
+        const t = 1 - inside / R;              // 0 → 1（边缘处为 1）
+        const cm = 1 - Math.sqrt(Math.max(0, 1 - t * t));
+        // SDF 外法线（数值梯度）
+        const e = 0.75;
+        let gx = sdRoundedRect(cx + e, cy, hw, hh, r) - sdRoundedRect(cx - e, cy, hw, hh, r);
+        let gy = sdRoundedRect(cx, cy + e, hw, hh, r) - sdRoundedRect(cx, cy - e, hw, hh, r);
+        const gl = Math.hypot(gx, gy) || 1;
+        gx /= gl; gy /= gl;
+        const i = (y * w + x) * 2;
+        F[i] = -amount * cm * gx;              // 与 shader 的 -refractionAmount 一致
+        F[i + 1] = -amount * cm * gy;
+        const m = Math.abs(F[i]) + Math.abs(F[i + 1]);
+        if (m > maxMag) maxMag = m;
+      }
+    }
+  }
+
+  const M = maxMag;
+  for (let p = 0; p < w * h; p++) {
+    img.data[p * 4]     = Math.round((F[p * 2]     / (2 * M) + 0.5) * 255);
+    img.data[p * 4 + 1] = Math.round((F[p * 2 + 1] / (2 * M) + 0.5) * 255);
+    img.data[p * 4 + 2] = 128;
+    img.data[p * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  mapImage.setAttribute('href', canvas.toDataURL());
+  mapImage.setAttribute('width', bar.offsetWidth);
+  mapImage.setAttribute('height', bar.offsetHeight);
+  disp.setAttribute('scale', 2 * M);           // F 已是设备像素
+}
+
+/* ───────── 交互：tab 切换 + 拖动 ───────── */
+const tabs = [...document.querySelectorAll('.ksu-tab')];
+const pages = [...document.querySelectorAll('.page')];
+const indicator = document.getElementById('indicator');
+let current = 0, drag = null, suppressUntil = 0;
+
+function tabWidth() { return (bar.clientWidth - 8) / tabs.length; }
+
+function placeIndicator(i, animate = true) {
+  const tw = tabWidth();
+  indicator.style.width = tw + 'px';
+  indicator.style.transition = animate ? '' : 'none';
+  indicator.style.transform = `translateX(${i * tw}px)`;
+  if (!animate) requestAnimationFrame(() => { indicator.style.transition = ''; });
+}
+
+function selectTab(i) {
+  if (i < 0 || i >= tabs.length) return;
+  current = i;
+  tabs.forEach((t, k) => {
+    const on = k === i;
+    t.classList.toggle('active', on);
+    t.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  pages.forEach(p => p.classList.remove('is-active'));
+  document.getElementById(tabs[i].getAttribute('aria-controls')).classList.add('is-active');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  placeIndicator(i);
+}
+
+tabs.forEach((t, i) => t.addEventListener('click', () => {
+  if (performance.now() < suppressUntil) return;
+  selectTab(i);
+}));
+
+bar.addEventListener('pointerdown', e => {
+  if (e.button !== 0) return;
+  drag = { startX: e.clientX, startY: e.clientY, base: current * tabWidth(), tw: tabWidth(), x: current * tabWidth(), moved: false };
+  bar.classList.add('pressing');
+});
+
+addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.startX;
+  const dy = e.clientY - drag.startY;
+  if (!drag.moved && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) {
+    drag.moved = true;
+    indicator.classList.add('dragging');
+  }
+  if (!drag.moved) return;
+  const min = 0, max = (tabs.length - 1) * drag.tw;
+  drag.x = Math.min(max, Math.max(min, drag.base + dx));
+  indicator.style.transform = `translateX(${drag.x}px)`;
+  // 越界橡皮筋：整块面板轻微位移
+  const over = drag.base + dx < min ? (drag.base + dx) : (drag.base + dx > max ? (drag.base + dx - max) : 0);
+  bar.style.setProperty('--panel-x', Math.max(-4, Math.min(4, over * 0.12)) + 'px');
+  e.preventDefault();
+});
+
+function endDrag() {
+  bar.classList.remove('pressing');
+  bar.style.setProperty('--panel-x', '0px');
+  if (!drag) return;
+  const d = drag; drag = null;
+  indicator.classList.remove('dragging');
+  if (!d.moved) return;
+  suppressUntil = performance.now() + 350;
+  selectTab(Math.round(d.x / d.tw));
+}
+addEventListener('pointerup', endDrag);
+addEventListener('pointercancel', endDrag);
+
+/* 尺寸 / DPR 变化时重建贴图 */
+new ResizeObserver(() => { rebuildMap(); placeIndicator(current, false); }).observe(bar);
+addEventListener('load', () => { rebuildMap(); placeIndicator(current, false); });
+addEventListener('resize', () => { rebuildMap(); placeIndicator(current, false); });
+
+rebuildMap();
+placeIndicator(0, false);
+</script>
+</body>
+</html>

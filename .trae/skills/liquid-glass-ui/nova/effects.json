@@ -1,0 +1,22 @@
+{
+  "$comment": "对应 SukiSU Nova AppearanceImageEffects（ImageEffectsData）。sharpen 为 unsharp mask 强度，CSS 无原生对应，仅记录不生效。",
+  "keys": ["sharpen", "saturation", "contrast", "brightness"],
+  "ranges": {
+    "sharpen": [0, 100],
+    "saturation": [20, 200],
+    "contrast": [20, 200],
+    "brightness": [-100, 100]
+  },
+  "defaults": {
+    "sharpen": 0,
+    "saturation": 100,
+    "contrast": 100,
+    "brightness": 0
+  },
+  "cssMapping": {
+    "saturation": "saturate(value / 100)",
+    "contrast": "contrast(value / 100)",
+    "brightness": "brightness(1 + value / 100)",
+    "sharpen": "unsupported"
+  }
+}

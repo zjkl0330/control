@@ -1,0 +1,26 @@
+<!-- Liquid Glass 浮动底栏 · 结构片段
+     需要：theme.css + glass-bar.js
+     tab 的 aria-controls 指向对应页面容器（.lg-page / .active） -->
+<nav class="lg-bar" data-glass-bar data-mode="edge" role="tablist" aria-label="主导航">
+  <div class="lg-indicator" aria-hidden="true"></div>
+
+  <button class="lg-tab active" role="tab" aria-selected="true" aria-controls="page-home">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/></svg>
+    首页
+  </button>
+
+  <button class="lg-tab" role="tab" aria-selected="false" aria-controls="page-su">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 7.6 7.5 9 4.4-1.4 7.5-4.4 7.5-9V6z"/><path d="M12 9v4"/><path d="M12 16h.01"/></svg>
+    超级用户
+  </button>
+
+  <button class="lg-tab" role="tab" aria-selected="false" aria-controls="page-module">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>
+    模块
+  </button>
+
+  <button class="lg-tab" role="tab" aria-selected="false" aria-controls="page-setting">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1 2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4 1.6 1.6 0 0 0 1.1-2.7 2 2 0 1 1 2.8-2.8 1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1 2 2 0 1 1 2.8 2.8A1.6 1.6 0 0 0 21 9.6 2 2 0 1 1 21 14"/></svg>
+    设置
+  </button>
+</nav>

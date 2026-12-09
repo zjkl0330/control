@@ -1,0 +1,40 @@
+{
+  "$comment": "SukiSU Nova 风格主题包示例：colors 支持 shared / light / dark，未提供的 token 继承主题；effects 对应 ImageEffectsData。",
+  "colors": {
+    "shared": {
+      "accent": "#4D9DFF",
+      "onAccent": "#07101D",
+      "textPrimary": "#F2F3F5",
+      "textSecondary": "rgba(242,243,245,0.62)",
+      "textDisabled": "rgba(242,243,245,0.36)",
+      "surface": "#0B0D13",
+      "card": "rgba(255,255,255,0.055)",
+      "outline": "rgba(255,255,255,0.09)",
+      "error": "#FF5D5D"
+    },
+    "light": {
+      "textPrimary": "#111318",
+      "textSecondary": "rgba(17,19,24,0.62)",
+      "textDisabled": "rgba(17,19,24,0.34)",
+      "surface": "#F5F6F8",
+      "card": "rgba(255,255,255,0.72)",
+      "outline": "rgba(0,0,0,0.08)"
+    },
+    "dark": {}
+  },
+  "effects": {
+    "sharpen": 0,
+    "saturation": 180,
+    "contrast": 106,
+    "brightness": 102
+  },
+  "glass": {
+    "blur": "4px",
+    "barHeight": "64px",
+    "barTint": "rgba(28,27,31,0.40)",
+    "indicatorAlpha": 0.10,
+    "refractionHeight": "24px",
+    "refractionAmount": "24px",
+    "mode": "edge"
+  }
+}

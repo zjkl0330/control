@@ -1,0 +1,43 @@
+{
+  "$comment": "对应 SukiSU Nova AppearanceOverlayPresets：只描述颜色，切换预设时保留当前图像效果。",
+  "presets": [
+    {
+      "id": "dark-background",
+      "title": "深色背景",
+      "colors": {
+        "shared": {
+          "textPrimary": "#FFFFFF",
+          "textSecondary": "rgba(255,255,255,0.90)",
+          "textDisabled": "rgba(255,255,255,0.50)"
+        }
+      }
+    },
+    {
+      "id": "light-background",
+      "title": "浅色背景",
+      "colors": {
+        "shared": {
+          "textPrimary": "#111111",
+          "textSecondary": "rgba(17,17,17,0.80)",
+          "textDisabled": "rgba(17,17,17,0.40)"
+        }
+      }
+    },
+    {
+      "id": "secondary",
+      "title": "次级文本",
+      "colors": {
+        "light": {
+          "textPrimary": "#111111",
+          "textSecondary": "#333333",
+          "textDisabled": "rgba(17,17,17,0.40)"
+        },
+        "dark": {
+          "textPrimary": "#F5F5F5",
+          "textSecondary": "#E0E0E0",
+          "textDisabled": "rgba(245,245,245,0.40)"
+        }
+      }
+    }
+  ]
+}
