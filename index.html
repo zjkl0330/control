@@ -189,6 +189,31 @@
   }
   .glass-bar.pressing { transform: translateX(-50%) scale(1.02, .95); }
 
+  /* 底栏中心的装饰性通透玻璃窗（纯空玻璃，不参与交互） */
+  .bar-lens {
+    position: absolute; left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    width: 152px; height: 40px;
+    border-radius: 13px;
+    pointer-events: none;
+    background: rgba(255, 255, 255, .02);
+    border: 1px solid rgba(255, 255, 255, .30);
+    box-shadow:
+      0 0 0 1px rgba(0, 0, 0, .05),
+      0 4px 12px rgba(0, 0, 0, .16),
+      inset 0 1px 0 rgba(255, 255, 255, .5),
+      inset 0 -1px 0 rgba(255, 255, 255, .10),
+      inset 0 0 14px rgba(255, 255, 255, .05);
+  }
+  .bar-lens::after {                    /* 斜向反光，强化玻璃通透感 */
+    content: ""; position: absolute; inset: 0; border-radius: inherit;
+    background: linear-gradient(118deg,
+      rgba(255, 255, 255, .16) 0%,
+      rgba(255, 255, 255, 0) 42%,
+      rgba(255, 255, 255, 0) 70%,
+      rgba(255, 255, 255, .08) 100%);
+  }
+
   /* 选中指示器：随 tab 滑动的小玻璃胶囊 */
   .indicator {
     position: absolute; top: 6px; bottom: 6px; left: 0;
@@ -407,6 +432,7 @@
 
 <!-- 底栏本体：tablist/tab + aria-selected -->
 <nav class="glass-bar" id="bar" role="tablist" aria-label="主导航">
+  <div class="bar-lens" aria-hidden="true"></div>
   <div class="indicator" id="indicator" aria-hidden="true"></div>
   <button class="tab active" id="tab-0" data-i="0" role="tab" aria-selected="true" aria-controls="page-home">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/></svg>首页
