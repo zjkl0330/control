@@ -1,434 +1,285 @@
 <!DOCTYPE html>
 <!--
-  Control · Liquid Glass Bottom Bar
-  透明底栏演示页（自包含，双击打开即用）
-  折射方案来自 zy2755/liquid-glass-bottom-bar（Web 版） /
-  shuding/liquid-glass（MIT） / xiaofangstudio/liquid-glass-web（MIT）
-  原理：Canvas 按 SDF 生成位移贴图 → feImage → feDisplacementMap 弯曲真实背景
-  兼容：Chromium 系完整折射；其余浏览器自动降级为毛玻璃
+  KernelSU 浮动底栏 · Web 复刻
+  参考 tiann/KernelSU:
+    manager/app/src/main/java/me/weishu/kernelsu/ui/component/FloatingBottomBar.kt
+    manager/app/src/main/java/me/weishu/kernelsu/ui/component/liquid/Lens.kt
+  参数：容器 surfaceContainer 40% + 4dp 模糊 + 24dp 边缘透镜（24dp 位移）
+        选中块 10% 白 + 边缘光；底栏 64dp 高、4dp 内边距、圆角胶囊
 -->
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#070b18">
-<title>Control · 透明液态玻璃底栏</title>
+<meta name="theme-color" content="#0d0f14">
+<title>KernelSU · 浮动底栏复刻</title>
 <style>
   :root {
     --bar-h: 64px;
-    --bar-w: min(420px, calc(100vw - 32px));
-    --bend: 14px;                       /* 折射强度（最大位移 px） */
-    --tint: rgba(255, 255, 255, 0.08);  /* 玻璃白 tint */
-    --text: #f6f7fb;
-    --muted: rgba(246, 247, 251, 0.62);
-    --line: rgba(255, 255, 255, 0.10);
+    --bar-w: min(400px, calc(100vw - 56px));
+    --surface: 28, 27, 31;       /* surfaceContainer（暗色） */
+    --surface-a: .40;
+    --accent: #4d9dff;
+    --text: #f2f3f5;
+    --muted: rgba(242, 243, 245, .6);
+    --line: rgba(255, 255, 255, .09);
     --safe-b: env(safe-area-inset-bottom, 0px);
   }
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; }
   body {
-    font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", sans-serif;
-    color: var(--text);
-    overflow-x: hidden;
+    font-family: system-ui, -apple-system, "PingFang SC", "Segoe UI", sans-serif;
+    color: var(--text); overflow-x: hidden;
     background:
-      radial-gradient(55% 40% at 18% 8%,  rgba(124, 58, 237, .95) 0%, transparent 62%),
-      radial-gradient(50% 36% at 88% 18%, rgba(6, 182, 212, .85) 0%, transparent 60%),
-      radial-gradient(46% 34% at 26% 72%, rgba(236, 72, 153, .8) 0%, transparent 62%),
-      radial-gradient(52% 40% at 92% 92%, rgba(34, 197, 94, .72) 0%, transparent 60%),
-      linear-gradient(180deg, #0b1224 0%, #070b18 55%, #05070f 100%);
+      radial-gradient(55% 42% at 16% 6%, rgba(76, 110, 245, .55) 0%, transparent 62%),
+      radial-gradient(48% 36% at 88% 16%, rgba(0, 188, 212, .38) 0%, transparent 60%),
+      radial-gradient(50% 38% at 24% 74%, rgba(147, 51, 234, .32) 0%, transparent 62%),
+      radial-gradient(55% 40% at 92% 94%, rgba(34, 197, 94, .26) 0%, transparent 60%),
+      linear-gradient(180deg, #10131c 0%, #0b0d13 60%, #080a0f 100%);
     background-attachment: fixed;
     -webkit-font-smoothing: antialiased;
   }
-  body::after { /* 顶部压暗，让状态文本可读 */
-    content: ""; position: fixed; inset: 0 0 auto 0; height: 140px; pointer-events: none;
-    background: linear-gradient(180deg, rgba(5, 7, 15, .55), transparent);
-    z-index: 0;
-  }
 
-  /* ─────────── 页面容器 ─────────── */
   .app {
     position: relative; z-index: 1;
     max-width: 520px; margin: 0 auto;
-    padding: 0 20px calc(var(--bar-h) + var(--safe-b) + 72px);
+    padding: 0 20px calc(var(--bar-h) + var(--safe-b) + 88px);
   }
-  .page { display: none; animation: page-in .32s cubic-bezier(.22, 1, .36, 1); }
+  .app svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .page { display: none; animation: page-in .3s cubic-bezier(.22, 1, .36, 1); }
   .page.is-active { display: block; }
-  @keyframes page-in {
-    from { opacity: 0; transform: translateY(10px); }
-    to   { opacity: 1; transform: none; }
-  }
+  @keyframes page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
-  .page-head { padding: 72px 2px 22px; }
-  .eyebrow {
-    font-size: 12px; letter-spacing: .16em; text-transform: uppercase;
-    color: var(--muted); margin-bottom: 10px;
-  }
-  .page-head h1 { font-size: 32px; line-height: 1.18; font-weight: 650; letter-spacing: -.02em; }
-  .page-head .sub { margin-top: 8px; font-size: 14px; color: var(--muted); line-height: 1.5; }
+  .head { padding: 64px 2px 20px; }
+  .head .eyebrow { font-size: 12px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+  .head h1 { margin-top: 8px; font-size: 32px; font-weight: 700; letter-spacing: -.02em; }
+  .head p { margin-top: 8px; font-size: 14px; color: var(--muted); line-height: 1.5; }
 
-  .sect-title {
-    margin: 26px 2px 12px; font-size: 13px; font-weight: 600;
-    letter-spacing: .06em; color: var(--muted); text-transform: uppercase;
-  }
-
-  /* ─────────── 卡片 / 列表 ─────────── */
   .card {
-    border-radius: 24px; padding: 22px;
-    background: rgba(255, 255, 255, .07);
+    border-radius: 22px; padding: 20px;
+    background: rgba(255, 255, 255, .055);
     border: 1px solid var(--line);
-    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-    box-shadow: 0 12px 34px rgba(0, 0, 0, .22);
   }
-  .hero {
-    background: linear-gradient(135deg, #ff5f6d 0%, #ffc371 52%, #ff8a5c 100%);
-    color: #1b0f12; box-shadow: 0 18px 44px rgba(255, 95, 109, .28);
-    border: 0; overflow: hidden; position: relative;
+  .status { display: flex; align-items: center; gap: 14px; }
+  .status .ic {
+    width: 46px; height: 46px; border-radius: 15px; flex: none;
+    display: grid; place-items: center;
+    background: rgba(77, 157, 255, .16); color: var(--accent);
   }
-  .hero::after {
-    content: ""; position: absolute; right: -40px; top: -40px; width: 170px; height: 170px;
-    border-radius: 50%; background: rgba(255, 255, 255, .3); filter: blur(2px);
-  }
-  .hero .k { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; opacity: .72; }
-  .hero h2 { margin-top: 10px; font-size: 24px; font-weight: 750; letter-spacing: -.01em; }
-  .hero p { margin-top: 6px; font-size: 14px; opacity: .78; line-height: 1.45; }
-  .hero .cta {
-    margin-top: 18px; display: inline-flex; align-items: center; gap: 8px;
-    background: rgba(20, 12, 14, .86); color: #fff;
-    font-size: 14px; font-weight: 600; padding: 11px 18px; border-radius: 999px;
+  .status .ic svg { width: 24px; height: 24px; }
+  .status h2 { font-size: 17px; font-weight: 650; }
+  .status p { margin-top: 3px; font-size: 12.5px; color: var(--muted); }
+  .pill {
+    margin-left: auto; font-size: 12px; font-weight: 600;
+    padding: 6px 12px; border-radius: 999px;
+    color: #7ee2a8; background: rgba(46, 204, 113, .14);
   }
 
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .tile {
-    border-radius: 20px; padding: 16px; min-height: 104px;
-    display: flex; flex-direction: column; justify-content: space-between;
-    background: rgba(255, 255, 255, .06); border: 1px solid var(--line);
-    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-  }
-  .tile .ico {
-    width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center;
-    background: rgba(255, 255, 255, .12);
-  }
-  .tile .ico svg { width: 20px; height: 20px; }
-  .tile .t { font-size: 14px; font-weight: 600; }
-  .tile .d { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .section-title { margin: 24px 2px 10px; font-size: 12.5px; font-weight: 600; letter-spacing: .05em; color: var(--muted); }
 
   .list { display: grid; gap: 10px; }
   .row {
     display: flex; align-items: center; gap: 14px;
     padding: 14px 16px; border-radius: 18px;
-    background: rgba(255, 255, 255, .05); border: 1px solid var(--line);
+    background: rgba(255, 255, 255, .05);
+    border: 1px solid var(--line);
   }
-  .row .dot { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; flex: none; }
+  .row .dot {
+    width: 36px; height: 36px; border-radius: 11px; flex: none;
+    display: grid; place-items: center; background: rgba(255, 255, 255, .08);
+  }
   .row .dot svg { width: 18px; height: 18px; }
   .row .txt { flex: 1; min-width: 0; }
   .row .txt b { display: block; font-size: 14px; font-weight: 600; }
-  .row .txt span { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
-  .row .trail { font-size: 12px; color: var(--muted); }
+  .row .txt span { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+  .row .value { font-size: 12px; color: var(--muted); }
 
-  /* 搜索页 */
-  .search-box {
-    display: flex; align-items: center; gap: 10px; padding: 14px 16px;
-    border-radius: 16px; background: rgba(255, 255, 255, .08);
-    border: 1px solid var(--line);
+  .mod {
+    display: grid; gap: 3px; padding: 16px; border-radius: 18px;
+    background: rgba(255, 255, 255, .05); border: 1px solid var(--line);
   }
-  .search-box svg { width: 18px; height: 18px; color: var(--muted); flex: none; }
-  .search-box input {
-    flex: 1; background: none; border: 0; outline: 0; color: var(--text);
-    font-size: 15px; font-family: inherit;
-  }
-  .search-box input::placeholder { color: rgba(246, 247, 251, .38); }
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-  .chip {
-    font-size: 13px; padding: 8px 14px; border-radius: 999px;
-    background: rgba(255, 255, 255, .07); border: 1px solid var(--line);
-    color: rgba(246, 247, 251, .8);
-  }
+  .mod b { font-size: 14px; font-weight: 600; }
+  .mod span { font-size: 12px; color: var(--muted); }
 
-  /* 我的 */
-  .profile { display: flex; align-items: center; gap: 16px; }
-  .avatar {
-    width: 64px; height: 64px; border-radius: 50%; flex: none;
-    background: conic-gradient(from 210deg, #ff5f6d, #ffc371, #6a82fb, #38b6ff, #ff5f6d);
-    display: grid; place-items: center; font-size: 22px; font-weight: 700; color: #10101a;
+  /* 开关 */
+  .switch { width: 42px; height: 24px; border-radius: 999px; background: rgba(255, 255, 255, .16); position: relative; flex: none; }
+  .switch::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
+    border-radius: 50%; background: #fff; transition: transform .2s;
   }
-  .profile h2 { font-size: 20px; font-weight: 650; }
-  .profile p { font-size: 13px; color: var(--muted); margin-top: 4px; }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 18px; }
-  .stat { text-align: center; padding: 14px 6px; border-radius: 16px; background: rgba(255, 255, 255, .05); border: 1px solid var(--line); }
-  .stat b { display: block; font-size: 20px; font-weight: 700; }
-  .stat span { font-size: 12px; color: var(--muted); }
+  .switch.on { background: var(--accent); }
+  .switch.on::after { transform: translateX(18px); }
 
-  /* 下载 */
-  .dl { padding: 16px; border-radius: 18px; background: rgba(255, 255, 255, .05); border: 1px solid var(--line); }
-  .dl .top { display: flex; align-items: center; gap: 12px; }
-  .dl .top b { font-size: 14px; font-weight: 600; flex: 1; }
-  .dl .top span { font-size: 12px; color: var(--muted); }
-  .bar-track { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .12); margin-top: 12px; overflow: hidden; }
-  .bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #38b6ff, #a78bfa); }
-  .dl-list { display: grid; gap: 10px; }
-
-  /* ─────────── 底栏：液态玻璃 ─────────── */
-  .glass-bar {
+  /* ─────────── KernelSU 浮动底栏 ─────────── */
+  .ksu-bar {
     position: fixed; left: 50%; z-index: 10;
-    bottom: calc(14px + var(--safe-b));
-    transform: translateX(-50%);
+    bottom: calc(28px + var(--safe-b));
+    transform: translateX(calc(-50% + var(--panel-x, 0px)));
     width: var(--bar-w); height: var(--bar-h);
     border-radius: calc(var(--bar-h) / 2);
-    /* 滤镜链：url() 折射在前，后面的 CSS 滤镜做表面质感（顺序敏感） */
-    backdrop-filter: url(#glass-filter) blur(0.25px) contrast(1.2) brightness(1.05) saturate(1.1);
-    -webkit-backdrop-filter: blur(14px);
-    background: var(--tint);
+    /* 容器：surfaceContainer 40% + 4dp 模糊 + 边缘透镜 */
+    background: rgba(var(--surface), var(--surface-a));
+    backdrop-filter: url(#ksu-lens) blur(4px) saturate(1.8) brightness(1.02);
+    -webkit-backdrop-filter: blur(18px) saturate(1.8);
     box-shadow:
-      0 4px 8px rgba(0, 0, 0, .25),
-      0 -10px 25px inset rgba(0, 0, 0, .15),
-      0 1px 0 rgba(255, 255, 255, .35) inset;
+      0 10px 26px rgba(0, 0, 0, .28),
+      inset 0 0 0 1px rgba(255, 255, 255, .12),
+      inset 0 1px 0 rgba(255, 255, 255, .30),
+      inset 0 -1px 0 rgba(255, 255, 255, .07);
     display: flex; align-items: center; padding: 4px;
-    transition: transform .18s ease;
     user-select: none;
-    touch-action: pan-y;          /* 横向手势交给指示块拖动，纵向仍可滚页 */
+    touch-action: pan-y;
+    transition: transform .2s ease;
   }
-  .glass-bar.pressing { transform: translateX(-50%) scale(1.02, .95); }
+  .ksu-bar.pressing { transform: translateX(calc(-50% + var(--panel-x, 0px))) scale(1.012, .982); }
 
-  /* 选中指示器：随 tab 滑动的小玻璃胶囊 */
-  .indicator {
-    position: absolute; top: 6px; bottom: 6px; left: 0;
-    width: calc((100% - 8px) / 4);
+  /* 选中块：10% 白胶囊 + 边缘光（暗色主题） */
+  .ksu-indicator {
+    position: absolute; top: 4px; left: 4px;
+    height: calc(var(--bar-h) - 8px);
+    width: 80px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, .16);
-    box-shadow: 0 -6px 14px inset rgba(0, 0, 0, .12), 0 1px 0 rgba(255, 255, 255, .4);
-    transition: transform .45s cubic-bezier(.22, 1.4, .36, 1);
+    background: rgba(255, 255, 255, .10);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, .16),
+      inset 0 1px 0 rgba(255, 255, 255, .30),
+      inset 0 -6px 12px rgba(0, 0, 0, .10);
+    transition: transform .42s cubic-bezier(.22, 1.25, .36, 1), width .2s ease;
     will-change: transform;
-    cursor: grab; touch-action: none;
+    z-index: 0;
   }
-  .indicator.dragging {
-    cursor: grabbing;
+  .ksu-indicator.dragging {
     transition: none;
-    box-shadow: 0 -6px 14px inset rgba(0, 0, 0, .12), 0 1px 0 rgba(255, 255, 255, .5), 0 4px 14px rgba(0, 0, 0, .28);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, .22),
+      inset 0 1px 0 rgba(255, 255, 255, .36),
+      inset 0 -8px 16px rgba(0, 0, 0, .14);
   }
-  .tab {
-    flex: 1; height: 100%; border: 0; background: none; color: rgba(255, 255, 255, .7);
+
+  .ksu-tab {
+    flex: 1; min-width: 76px; height: 100%;
+    border: 0; background: none; color: rgba(242, 243, 245, .68);
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-    font-size: 11px; font-family: inherit; cursor: pointer; position: relative; z-index: 1;
-    min-width: 44px; min-height: 44px;
-    transition: color .2s, transform .25s cubic-bezier(.22, 1.4, .36, 1);
+    font-size: 11px; line-height: 14px; font-family: inherit; cursor: pointer;
+    position: relative; z-index: 1;
+    transition: color .2s, transform .24s cubic-bezier(.22, 1.3, .36, 1);
   }
-  .tab svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .tab.active { color: #fff; font-weight: 600; transform: scale(1.12); }
-  .tab:focus-visible { outline: 2px solid rgba(255, 255, 255, .85); outline-offset: -6px; border-radius: 999px; }
-
-  /* 降级：非 Chromium（检测不到 backdrop-filter:url） */
-  .glass-bar.fallback {
-    backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-    background: rgba(255, 255, 255, .58); color: #16181f;
-  }
-  .glass-bar.fallback .tab { color: rgba(0, 0, 0, .55); }
-  .glass-bar.fallback .tab.active { color: #111; }
-  .glass-bar.fallback .indicator { background: rgba(255, 255, 255, .65); }
-
-  /* 支持状态角标 */
-  .badge {
-    position: fixed; z-index: 20; top: calc(14px + env(safe-area-inset-top, 0px)); right: 16px;
-    font-size: 11px; font-weight: 600; letter-spacing: .02em;
-    padding: 7px 12px; border-radius: 999px;
-    color: rgba(255, 255, 255, .85); background: rgba(0, 0, 0, .32);
-    border: 1px solid rgba(255, 255, 255, .14);
-    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-    transition: opacity .4s ease;
-  }
-  .badge.hide { opacity: 0; pointer-events: none; }
+  .ksu-tab svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .ksu-tab.active { color: var(--accent); font-weight: 600; }
+  .ksu-tab:focus-visible { outline: 2px solid rgba(255, 255, 255, .8); outline-offset: -8px; border-radius: 999px; }
+  .ksu-bar.pressing .ksu-tab { transform: scale(1.14); }
 
   @media (prefers-reduced-motion: reduce) {
-    .glass-bar, .indicator, .tab, .page { transition: none !important; animation: none !important; }
-  }
-  @media (max-width: 360px) {
-    :root { --bar-h: 60px; }
-    .page-head h1 { font-size: 28px; }
+    .ksu-bar, .ksu-indicator, .ksu-tab, .page { transition: none !important; animation: none !important; }
   }
 </style>
 </head>
 <body>
 
-<div class="badge" id="badge">液态玻璃 · 实时折射</div>
-
 <main class="app" id="app">
 
   <!-- 首页 -->
-  <section class="page is-active" id="page-home" role="tabpanel" aria-labelledby="tab-0">
-    <header class="page-head">
-      <p class="eyebrow">Tuesday · 09 Dec</p>
-      <h1>晚上好，Control</h1>
-      <p class="sub">向下滚动页面，观察底栏对背后内容的实时折射与高光。</p>
+  <section class="page is-active" id="page-home" role="tabpanel">
+    <header class="head">
+      <div class="eyebrow">KernelSU</div>
+      <h1>工作正常</h1>
+      <p>基于内核的 Android Root 方案，当前设备已集成 KernelSU。</p>
     </header>
 
-    <div class="card hero">
-      <div class="k">Liquid Glass</div>
-      <h2>透明底栏，已上线</h2>
-      <p>Canvas 生成位移贴图，SVG feDisplacementMap 弯曲真实背景，不是美术贴图。</p>
-      <div class="cta">
-        开始体验
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+    <div class="card status">
+      <span class="ic">
+        <svg viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 7.6 7.5 9 4.4-1.4 7.5-4.4 7.5-9V6z"/><path d="m8.8 12 2.2 2.2 4.2-4.4"/></svg>
+      </span>
+      <div>
+        <h2>KernelSU 已安装</h2>
+        <p>内核版本 6.1.57-android14</p>
       </div>
+      <span class="pill">正常</span>
     </div>
 
-    <h2 class="sect-title">快捷入口</h2>
-    <div class="grid">
-      <div class="tile">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#ffd0a8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/></svg></div>
-        <div><div class="t">工作台</div><div class="d">今日 6 项待办</div></div>
-      </div>
-      <div class="tile">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#a5d8ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z"/></svg></div>
-        <div><div class="t">设置</div><div class="d">外观与偏好</div></div>
-      </div>
-      <div class="tile">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="m8 15 4-5 3 3 4-6"/></svg></div>
-        <div><div class="t">数据</div><div class="d">本周 +18%</div></div>
-      </div>
-      <div class="tile">
-        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="#86efac" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13"/><path d="m6.5 10.5 5.5 5.5 5.5-5.5"/><path d="M5 20h14"/></svg></div>
-        <div><div class="t">下载</div><div class="d">3 个进行中</div></div>
-      </div>
-    </div>
-
-    <h2 class="sect-title">最近</h2>
+    <h2 class="section-title">设备信息</h2>
     <ul class="list">
-      <li class="row"><span class="dot" style="background:rgba(255,95,109,.22)"><svg viewBox="0 0 24 24" fill="none" stroke="#ff8a94" stroke-width="1.8" stroke-linecap="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="m8 15 4-5 3 3 4-6"/></svg></span><span class="txt"><b>季度复盘</b><span>文档 · 12 分钟前</span></span><span class="trail">查看</span></li>
-      <li class="row"><span class="dot" style="background:rgba(56,182,255,.22)"><svg viewBox="0 0 24 24" fill="none" stroke="#7cc9ff" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.2-4 4-6 7-6s5.8 2 7 6"/></svg></span><span class="txt"><b>团队新成员</b><span>通讯录 · 1 小时前</span></span><span class="trail">查看</span></li>
-      <li class="row"><span class="dot" style="background:rgba(34,197,94,.22)"><svg viewBox="0 0 24 24" fill="none" stroke="#7ee2a8" stroke-width="1.8" stroke-linecap="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><span class="txt"><b>产品反馈</b><span>消息 · 昨天</span></span><span class="trail">3</span></li>
-      <li class="row"><span class="dot" style="background:rgba(167,139,250,.22)"><svg viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="1.8" stroke-linecap="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/></svg></span><span class="txt"><b>设计规范 v2</b><span>文件 · 昨天</span></span><span class="trail">查看</span></li>
-      <li class="row"><span class="dot" style="background:rgba(255,195,113,.22)"><svg viewBox="0 0 24 24" fill="none" stroke="#ffd08a" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v3"/><path d="M12 18v3"/><path d="M3 12h3"/><path d="M18 12h3"/><circle cx="12" cy="12" r="4"/></svg></span><span class="txt"><b>系统更新</b><span>设置 · 2 天前</span></span><span class="trail">查看</span></li>
-      <li class="row"><span class="dot" style="background:rgba(56,182,255,.22)"><svg viewBox="0 0 24 24" fill="none" stroke="#7cc9ff" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16"/><path d="M4 12h10"/><path d="M4 18h7"/></svg></span><span class="txt"><b>内容草稿</b><span>文档 · 3 天前</span></span><span class="trail">查看</span></li>
+      <li class="row"><span class="dot" style="color:#7cc9ff"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="3"/><path d="M10 18h4"/></svg></span><span class="txt"><b>设备</b><span>OnePlus 11 · ColorOS</span></span></li>
+      <li class="row"><span class="dot" style="color:#86efac"><svg viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h10"/><path d="M4 18h7"/></svg></span><span class="txt"><b>内核</b><span>6.1.57-android14-g9f2c</span></span></li>
+      <li class="row"><span class="dot" style="color:#c4b5fd"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h6v6H9z"/></svg></span><span class="txt"><b>管理器</b><span>v1.0.1 (12024)</span></span></li>
+    </ul>
+
+    <h2 class="section-title">快捷操作</h2>
+    <ul class="list">
+      <li class="row"><span class="dot" style="color:#ffd08a"><svg viewBox="0 0 24 24"><path d="M12 3v13"/><path d="m6.5 10.5 5.5 5.5 5.5-5.5"/><path d="M5 20h14"/></svg></span><span class="txt"><b>安装模块</b><span>从本地选择 zip 刷入</span></span><span class="value">›</span></li>
+      <li class="row"><span class="dot" style="color:#f9a8d4"><svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg></span><span class="txt"><b>检查更新</b><span>当前已是最新版本</span></span><span class="value">›</span></li>
     </ul>
   </section>
 
-  <!-- 搜索 -->
-  <section class="page" id="page-search" role="tabpanel" aria-labelledby="tab-1">
-    <header class="page-head">
-      <p class="eyebrow">Explore</p>
-      <h1>搜索</h1>
-      <p class="sub">滚动查看底栏在不同内容上的折射表现。</p>
+  <!-- 超级用户 -->
+  <section class="page" id="page-su" role="tabpanel">
+    <header class="head">
+      <div class="eyebrow">SuperUser</div>
+      <h1>超级用户</h1>
+      <p>管理被授予 Root 权限的应用。</p>
     </header>
-
-    <div class="search-box">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-3.8-3.8"/></svg>
-      <input type="search" placeholder="搜索页面、文件或成员" aria-label="搜索">
-    </div>
-    <div class="chips">
-      <span class="chip">全部</span><span class="chip">文档</span><span class="chip">成员</span>
-      <span class="chip">组件</span><span class="chip">最近</span>
-    </div>
-
-    <h2 class="sect-title">热门结果</h2>
     <ul class="list">
-      <li class="row"><span class="dot" style="background:rgba(124,58,237,.28)"><svg viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="1.8" stroke-linecap="round"><path d="M6 3h9l5 5v13H6z"/><path d="M15 3v5h5"/></svg></span><span class="txt"><b>液态玻璃底栏实现</b><span>技术文档 · 2.4k 浏览</span></span><span class="trail">打开</span></li>
-      <li class="row"><span class="dot" style="background:rgba(6,182,212,.26)"><svg viewBox="0 0 24 24" fill="none" stroke="#7dd3fc" stroke-width="1.8" stroke-linecap="round"><path d="M4 19V5"/><path d="M4 19h16"/><path d="m8 15 4-5 3 3 4-6"/></svg></span><span class="txt"><b>本周数据周报</b><span>报表 · 1.8k 浏览</span></span><span class="trail">打开</span></li>
-      <li class="row"><span class="dot" style="background:rgba(236,72,153,.26)"><svg viewBox="0 0 24 24" fill="none" stroke="#f9a8d4" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.2-4 4-6 7-6s5.8 2 7 6"/></svg></span><span class="txt"><b>设计团队</b><span>成员 · 12 人</span></span><span class="trail">打开</span></li>
-      <li class="row"><span class="dot" style="background:rgba(34,197,94,.26)"><svg viewBox="0 0 24 24" fill="none" stroke="#86efac" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg></span><span class="txt"><b>玻璃组件库</b><span>组件 · 36 个</span></span><span class="trail">打开</span></li>
-      <li class="row"><span class="dot" style="background:rgba(255,195,113,.26)"><svg viewBox="0 0 24 24" fill="none" stroke="#ffd08a" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v18"/><path d="M5 10l7-7 7 7"/></svg></span><span class="txt"><b>部署记录</b><span>日志 · 今天</span></span><span class="trail">打开</span></li>
+      <li class="row"><span class="dot" style="color:#7cc9ff"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M9 8h6"/><path d="M9 12h6"/></svg></span><span class="txt"><b>MT 管理器</b><span>已授权 · 前台</span></span><span class="switch on" role="switch" aria-checked="true"></span></li>
+      <li class="row"><span class="dot" style="color:#86efac"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></span><span class="txt"><b>Scene</b><span>已授权 · 后台</span></span><span class="switch on" role="switch" aria-checked="true"></span></li>
+      <li class="row"><span class="dot" style="color:#ffd08a"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><path d="M8 12h8"/></svg></span><span class="txt"><b>Shizuku</b><span>未授权</span></span><span class="switch" role="switch" aria-checked="false"></span></li>
+      <li class="row"><span class="dot" style="color:#c4b5fd"><svg viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6z"/></svg></span><span class="txt"><b>AdAway</b><span>已授权 · 已过期</span></span><span class="switch" role="switch" aria-checked="false"></span></li>
     </ul>
   </section>
 
-  <!-- 我的 -->
-  <section class="page" id="page-profile" role="tabpanel" aria-labelledby="tab-2">
-    <header class="page-head">
-      <p class="eyebrow">Account</p>
-      <h1>我的</h1>
-      <p class="sub">底栏同样会在头像与卡片上产生折射。</p>
+  <!-- 模块 -->
+  <section class="page" id="page-module" role="tabpanel">
+    <header class="head">
+      <div class="eyebrow">Modules</div>
+      <h1>模块</h1>
+      <p>已安装 3 个模块。</p>
     </header>
-
-    <div class="card">
-      <div class="profile">
-        <div class="avatar">C</div>
-        <div>
-          <h2>Control</h2>
-          <p>@control · 高级会员</p>
-        </div>
-      </div>
-      <div class="stats">
-        <div class="stat"><b>128</b><span>收藏</span></div>
-        <div class="stat"><b>36</b><span>项目</span></div>
-        <div class="stat"><b>92%</b><span>完成度</span></div>
-      </div>
+    <div class="list">
+      <div class="mod"><b>Zygisk Assistant</b><span>隐藏 Zygisk 痕迹 · v2.1.3</span></div>
+      <div class="mod"><b>Tricky Store</b><span>密钥库修复 · v1.2.0</span></div>
+      <div class="mod"><b>Systemless Hosts</b><span>广告拦截 hosts · v1.0</span></div>
     </div>
-
-    <h2 class="sect-title">账户</h2>
-    <ul class="list">
-      <li class="row"><span class="dot" style="background:rgba(56,182,255,.22)"><svg viewBox="0 0 24 24" fill="none" stroke="#7cc9ff" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8 2 2 0 1 1-2.8 2.8 1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0 1.6 1.6 0 0 0-2.7-1.1 2 2 0 1 1-2.8-2.8 1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4 1.6 1.6 0 0 0 1.1-2.7 2 2 0 1 1 2.8-2.8 1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0 1.6 1.6 0 0 0 2.7 1.1 2 2 0 1 1 2.8 2.8A1.6 1.6 0 0 0 21 9.6 2 2 0 1 1 21 14"/></svg></span><span class="txt"><b>通用设置</b><span>语言、通知、缓存</span></span><span class="trail">›</span></li>
-      <li class="row"><span class="dot" style="background:rgba(167,139,250,.22)"><svg viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="1.8" stroke-linecap="round"><path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6z"/></svg></span><span class="txt"><b>隐私与安全</b><span>已开启双重验证</span></span><span class="trail">›</span></li>
-      <li class="row"><span class="dot" style="background:rgba(34,197,94,.22)"><svg viewBox="0 0 24 24" fill="none" stroke="#86efac" stroke-width="1.8" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg></span><span class="txt"><b>订阅管理</b><span>下次续费 01-09</span></span><span class="trail">›</span></li>
-      <li class="row"><span class="dot" style="background:rgba(255,195,113,.22)"><svg viewBox="0 0 24 24" fill="none" stroke="#ffd08a" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg></span><span class="txt"><b>使用时长</b><span>本周 6 小时 12 分</span></span><span class="trail">›</span></li>
-      <li class="row"><span class="dot" style="background:rgba(255,95,109,.22)"><svg viewBox="0 0 24 24" fill="none" stroke="#ff8a94" stroke-width="1.8" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg></span><span class="txt"><b>退出登录</b><span>当前设备</span></span><span class="trail">›</span></li>
-    </ul>
   </section>
 
-  <!-- 下载 -->
-  <section class="page" id="page-download" role="tabpanel" aria-labelledby="tab-3">
-    <header class="page-head">
-      <p class="eyebrow">Transfers</p>
-      <h1>下载</h1>
-      <p class="sub">进度条经过底栏时，会看到玻璃把颜色弯折。</p>
+  <!-- 设置 -->
+  <section class="page" id="page-setting" role="tabpanel">
+    <header class="head">
+      <div class="eyebrow">Settings</div>
+      <h1>设置</h1>
+      <p>管理器与内核选项。</p>
     </header>
-
-    <h2 class="sect-title">进行中</h2>
-    <div class="dl-list">
-      <div class="dl">
-        <div class="top">
-          <span class="dot" style="background:rgba(56,182,255,.22);width:36px;height:36px;border-radius:11px;display:grid;place-items:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7cc9ff" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></span>
-          <b>Control-1.4.0.dmg</b><span>68%</span>
-        </div>
-        <div class="bar-track"><div class="bar-fill" style="width:68%"></div></div>
-      </div>
-      <div class="dl">
-        <div class="top">
-          <span class="dot" style="background:rgba(167,139,250,.22);width:36px;height:36px;border-radius:11px;display:grid;place-items:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></span>
-          <b>design-assets.zip</b><span>32%</span>
-        </div>
-        <div class="bar-track"><div class="bar-fill" style="width:32%"></div></div>
-      </div>
-      <div class="dl">
-        <div class="top">
-          <span class="dot" style="background:rgba(34,197,94,.22);width:36px;height:36px;border-radius:11px;display:grid;place-items:center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#86efac" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg></span>
-          <b>demo-video.mp4</b><span>91%</span>
-        </div>
-        <div class="bar-track"><div class="bar-fill" style="width:91%"></div></div>
-      </div>
-    </div>
-
-    <h2 class="sect-title">已完成</h2>
     <ul class="list">
-      <li class="row"><span class="dot" style="background:rgba(255,195,113,.22)"><svg viewBox="0 0 24 24" fill="none" stroke="#ffd08a" stroke-width="1.8" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg></span><span class="txt"><b>release-notes.pdf</b><span>2.4 MB · 今天 09:12</span></span><span class="trail">打开</span></li>
-      <li class="row"><span class="dot" style="background:rgba(56,182,255,.22)"><svg viewBox="0 0 24 24" fill="none" stroke="#7cc9ff" stroke-width="1.8" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg></span><span class="txt"><b>fonts.zip</b><span>8.1 MB · 昨天</span></span><span class="trail">打开</span></li>
-      <li class="row"><span class="dot" style="background:rgba(236,72,153,.22)"><svg viewBox="0 0 24 24" fill="none" stroke="#f9a8d4" stroke-width="1.8" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg></span><span class="txt"><b>mockup.png</b><span>1.2 MB · 12-06</span></span><span class="trail">打开</span></li>
-      <li class="row"><span class="dot" style="background:rgba(167,139,250,.22)"><svg viewBox="0 0 24 24" fill="none" stroke="#c4b5fd" stroke-width="1.8" stroke-linecap="round"><path d="M20 6 9 17l-5-5"/></svg></span><span class="txt"><b>sdk-0.9.8.tar.gz</b><span>14.6 MB · 12-05</span></span><span class="trail">打开</span></li>
+      <li class="row"><span class="dot" style="color:#7cc9ff"><svg viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M4 12h16"/><path d="M4 17h16"/></svg></span><span class="txt"><b>外观</b><span>跟随系统 · 深色</span></span><span class="value">›</span></li>
+      <li class="row"><span class="dot" style="color:#86efac"><svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M3 12h18"/></svg></span><span class="txt"><b>浮动底栏</b><span>已开启</span></span><span class="switch on" role="switch" aria-checked="true"></span></li>
+      <li class="row"><span class="dot" style="color:#c4b5fd"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8 2 2 0 1 1-2.8 2.8 1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1 2 2 0 1 1-2.8-2.8 1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4 1.6 1.6 0 0 0 1.1-2.7 2 2 0 1 1 2.8-2.8 1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1 2 2 0 1 1 2.8 2.8A1.6 1.6 0 0 0 21 9.6 2 2 0 1 1 21 14"/></svg></span><span class="txt"><b>高级设置</b><span>内核参数、日志</span></span><span class="value">›</span></li>
     </ul>
   </section>
 
 </main>
 
-<!-- 底栏本体：tablist/tab + aria-selected -->
-<nav class="glass-bar" id="bar" role="tablist" aria-label="主导航">
-  <div class="indicator" id="indicator" aria-hidden="true"></div>
-  <button class="tab active" id="tab-0" data-i="0" role="tab" aria-selected="true" aria-controls="page-home">
+<!-- KernelSU 浮动底栏 -->
+<nav class="ksu-bar" id="bar" role="tablist" aria-label="主导航">
+  <div class="ksu-indicator" id="indicator" aria-hidden="true"></div>
+  <button class="ksu-tab active" id="tab-0" data-i="0" role="tab" aria-selected="true" aria-controls="page-home">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/></svg>首页
   </button>
-  <button class="tab" id="tab-1" data-i="1" role="tab" aria-selected="false" aria-controls="page-search">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-3.8-3.8"/></svg>搜索
+  <button class="ksu-tab" id="tab-1" data-i="1" role="tab" aria-selected="false" aria-controls="page-su">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.6 3.1 7.6 7.5 9 4.4-1.4 7.5-4.4 7.5-9V6z"/><path d="M12 9v4"/><path d="M12 16h.01"/></svg>超级用户
   </button>
-  <button class="tab" id="tab-2" data-i="2" role="tab" aria-selected="false" aria-controls="page-profile">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.6"/><path d="M5 20c1.2-4 4-6 7-6s5.8 2 7 6"/></svg>我的
+  <button class="ksu-tab" id="tab-2" data-i="2" role="tab" aria-selected="false" aria-controls="page-module">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>模块
   </button>
-  <button class="tab" id="tab-3" data-i="3" role="tab" aria-selected="false" aria-controls="page-download">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13"/><path d="m6.5 10.5 5.5 5.5 5.5-5.5"/><path d="M5 20h14"/></svg>下载
+  <button class="ksu-tab" id="tab-3" data-i="3" role="tab" aria-selected="false" aria-controls="page-setting">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.1 2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0-1.1-2.7H3a2 2 0 1 1 0-4 1.6 1.6 0 0 0 1.1-2.7 2 2 0 1 1 2.8-2.8 1.6 1.6 0 0 0 2.7-1.1V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.1 2 2 0 1 1 2.8 2.8A1.6 1.6 0 0 0 21 9.6 2 2 0 1 1 21 14"/></svg>设置
   </button>
 </nav>
 
-<!-- SVG 折射滤镜：feImage（位移贴图）+ feDisplacementMap -->
+<!-- 透镜滤镜：按 KernelSU 的 rounded-rect refraction shader 生成位移贴图 -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <filter id="glass-filter" x="-10%" y="-10%" width="120%" height="120%"
+  <filter id="ksu-lens" x="-12%" y="-20%" width="124%" height="140%"
           filterUnits="objectBoundingBox" color-interpolation-filters="sRGB">
-    <feGaussianBlur in="SourceGraphic" stdDeviation="0.6" result="blur"/>
-    <feImage id="map-image" result="map" preserveAspectRatio="none"/>
-    <feDisplacementMap id="disp" in="blur" in2="map" scale="28"
+    <feGaussianBlur in="SourceGraphic" stdDeviation="0.4" result="blur"/>
+    <feImage id="lens-map" result="map" preserveAspectRatio="none"/>
+    <feDisplacementMap id="lens-disp" in="blur" in2="map" scale="24"
                        xChannelSelector="R" yChannelSelector="G"/>
   </filter>
 </svg>
@@ -436,64 +287,61 @@
 <canvas id="map-canvas" width="0" height="0" style="display:none"></canvas>
 
 <script>
-/* ───────── 折射引擎（移植自 shuding/liquid-glass 思路） ─────────
- * 底栏是"宽扁胶囊"，SDF 按真实像素尺寸计算；内缩取固定像素而非归一化值，
- * 否则扁长元素上折射带会被挤没。 */
 const bar = document.getElementById('bar');
 const canvas = document.getElementById('map-canvas');
 const ctx = canvas.getContext('2d', { willReadFrequently: true });
-const mapImage = document.getElementById('map-image');
-const disp = document.getElementById('disp');
-const badge = document.getElementById('badge');
+const mapImage = document.getElementById('lens-map');
+const disp = document.getElementById('lens-disp');
 
-const INSET = 6;        // 折射带内缩 px
-const EDGE_RAMP = 18;   // 边缘→中心的强度过渡带 px
+const REFRACTION_HEIGHT = 24;   // dp
+const REFRACTION_AMOUNT = 24;   // dp
 
 function sdRoundedRect(px, py, hw, hh, r) {
   const qx = Math.abs(px) - hw + r, qy = Math.abs(py) - hh + r;
   return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r;
 }
-function smoothStep(a, b, x) {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-}
 
-/** 生成位移贴图：bendPx = 最大折射位移(px)，press = 按压加厚倍数 */
-function rebuildMap(bendPx, press = 1) {
-  const w = Math.max(2, Math.round(bar.offsetWidth * devicePixelRatio));
-  const h = Math.max(2, Math.round(bar.offsetHeight * devicePixelRatio));
+/* 生成 KernelSU lens shader 等价的位移贴图：
+   只在距边缘 REFRACTION_HEIGHT 的环带内产生位移，
+   d = circleMap(1 - distInside/R) * amount，方向为 SDF 外法线。 */
+function rebuildMap() {
+  const dpr = devicePixelRatio || 1;
+  const w = Math.max(2, Math.round(bar.offsetWidth * dpr));
+  const h = Math.max(2, Math.round(bar.offsetHeight * dpr));
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
 
-  const hw = w / 2 - INSET * devicePixelRatio;
-  const hh = h / 2 - INSET * devicePixelRatio;
-  const r = hh;                                   // pill：半径 = 半高
-  const ramp = EDGE_RAMP * devicePixelRatio;
-  const inset = INSET * devicePixelRatio;
-  const strength = 1.3 * press;
+  const hw = w / 2, hh = h / 2, r = hh;       // 胶囊：圆角 = 半高
+  const R = REFRACTION_HEIGHT * dpr;
+  const amount = REFRACTION_AMOUNT * dpr;
 
   const img = ctx.createImageData(w, h);
   const F = new Float32Array(w * h * 2);
-  let maxMag = 0;
+  let maxMag = 1e-6;
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const ix = (x - w / 2) / w, iy = (y - h / 2) / h;
-      const d = sdRoundedRect(x - w / 2, y - h / 2, hw, hh, r);
-      const s = smoothStep(inset + ramp, inset, d) * strength;  // 深处 1 → 边缘 0
-      const i = (y * w + x) * 2;
-      F[i] = ix * s; F[i + 1] = iy * s;
-      /* 叠加一层平滑鼓形曲率：让底栏中部也产生透镜弯曲，
-         避免中间出现一条位移恒定的“不折射”矩形带；
-         该曲率在左右/上下边为 0，不破坏边缘对齐。 */
-      F[i]     += 1.60 * (0.25 - ix * ix);
-      F[i + 1] += 1.00 * (0.25 - iy * iy);
-      const m = Math.abs(F[i]) + Math.abs(F[i + 1]);
-      if (m > maxMag) maxMag = m;
+      const cx = x - w / 2, cy = y - h / 2;
+      const sd = sdRoundedRect(cx, cy, hw, hh, r);
+      const inside = -sd;                      // 距边缘的内部距离
+      if (inside < R) {
+        const t = 1 - inside / R;              // 0 → 1（边缘处为 1）
+        const cm = 1 - Math.sqrt(Math.max(0, 1 - t * t));
+        // SDF 外法线（数值梯度）
+        const e = 0.75;
+        let gx = sdRoundedRect(cx + e, cy, hw, hh, r) - sdRoundedRect(cx - e, cy, hw, hh, r);
+        let gy = sdRoundedRect(cx, cy + e, hw, hh, r) - sdRoundedRect(cx, cy - e, hw, hh, r);
+        const gl = Math.hypot(gx, gy) || 1;
+        gx /= gl; gy /= gl;
+        const i = (y * w + x) * 2;
+        F[i] = -amount * cm * gx;              // 与 shader 的 -refractionAmount 一致
+        F[i + 1] = -amount * cm * gy;
+        const m = Math.abs(F[i]) + Math.abs(F[i + 1]);
+        if (m > maxMag) maxMag = m;
+      }
     }
   }
-  /* 归一化：贴图 = F/(2M)+0.5，feDisplacementMap scale = 2M·bendPx */
-  const M = Math.max(maxMag, 1e-6);
-  const scale = 2 * M * bendPx * devicePixelRatio;
+
+  const M = maxMag;
   for (let p = 0; p < w * h; p++) {
     img.data[p * 4]     = Math.round((F[p * 2]     / (2 * M) + 0.5) * 255);
     img.data[p * 4 + 1] = Math.round((F[p * 2 + 1] / (2 * M) + 0.5) * 255);
@@ -504,56 +352,48 @@ function rebuildMap(bendPx, press = 1) {
   mapImage.setAttribute('href', canvas.toDataURL());
   mapImage.setAttribute('width', bar.offsetWidth);
   mapImage.setAttribute('height', bar.offsetHeight);
-  disp.setAttribute('scale', scale);
+  disp.setAttribute('scale', 2 * M);           // F 已是设备像素
 }
 
-/* ───────── 降级检测 ───────── */
-const supportsRefraction =
-  CSS.supports('backdrop-filter', 'url(#glass-filter)') &&
-  /Chrome|Chromium/.test(navigator.userAgent) && !/Firefox/.test(navigator.userAgent);
-if (!supportsRefraction) {
-  bar.classList.add('fallback');
-  badge.textContent = '已降级 · 毛玻璃（建议 Chrome/Edge）';
-}
-setTimeout(() => badge.classList.add('hide'), 4200);
-
-/* ───────── 交互：tab 切换 + 按压 ───────── */
-const tabs = [...document.querySelectorAll('.tab')];
-const indicator = document.getElementById('indicator');
+/* ───────── 交互：tab 切换 + 拖动 ───────── */
+const tabs = [...document.querySelectorAll('.ksu-tab')];
 const pages = [...document.querySelectorAll('.page')];
-const BEND = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bend')) || 14;
+const indicator = document.getElementById('indicator');
+let current = 0, drag = null, suppressUntil = 0;
 
-function moveIndicator(el) {
-  const tabW = (bar.clientWidth - 8) / tabs.length;
-  indicator.style.width = tabW + 'px';
-  indicator.style.transform = `translateX(${el.offsetLeft}px)`;
+function tabWidth() { return (bar.clientWidth - 8) / tabs.length; }
+
+function placeIndicator(i, animate = true) {
+  const tw = tabWidth();
+  indicator.style.width = tw + 'px';
+  indicator.style.transition = animate ? '' : 'none';
+  indicator.style.transform = `translateX(${i * tw}px)`;
+  if (!animate) requestAnimationFrame(() => { indicator.style.transition = ''; });
 }
 
 function selectTab(i) {
-  const t = tabs[i];
-  tabs.forEach(x => { x.classList.remove('active'); x.setAttribute('aria-selected', 'false'); });
-  t.classList.add('active');
-  t.setAttribute('aria-selected', 'true');
+  if (i < 0 || i >= tabs.length) return;
+  current = i;
+  tabs.forEach((t, k) => {
+    const on = k === i;
+    t.classList.toggle('active', on);
+    t.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
   pages.forEach(p => p.classList.remove('is-active'));
-  document.getElementById(t.getAttribute('aria-controls')).classList.add('is-active');
+  document.getElementById(tabs[i].getAttribute('aria-controls')).classList.add('is-active');
   window.scrollTo({ top: 0, behavior: 'smooth' });
-  moveIndicator(t);
+  placeIndicator(i);
 }
 
 tabs.forEach((t, i) => t.addEventListener('click', () => {
-  if (performance.now() < suppressUntil) return;   // 拖动结束后忽略这次 click
+  if (performance.now() < suppressUntil) return;
   selectTab(i);
 }));
 
-/* 白色指示块可拖拽：在底栏上左右拖动，松手吸附到最近的 tab */
-const PAD = 4;                    // 底栏内边距，指示器起点
-let drag = null, suppressUntil = 0;
-
 bar.addEventListener('pointerdown', e => {
   if (e.button !== 0) return;
-  const tabW = (bar.clientWidth - 8) / tabs.length;
-  const idx = tabs.findIndex(t => t.classList.contains('active'));
-  drag = { startX: e.clientX, startY: e.clientY, baseX: PAD + idx * tabW, x: PAD + idx * tabW, tabW, moved: false };
+  drag = { startX: e.clientX, startY: e.clientY, base: current * tabWidth(), tw: tabWidth(), x: current * tabWidth(), moved: false };
+  bar.classList.add('pressing');
 });
 
 addEventListener('pointermove', e => {
@@ -563,46 +403,37 @@ addEventListener('pointermove', e => {
   if (!drag.moved && Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) {
     drag.moved = true;
     indicator.classList.add('dragging');
-    bar.classList.remove('pressing');
   }
   if (!drag.moved) return;
-  const min = PAD, max = PAD + (tabs.length - 1) * drag.tabW;
-  drag.x = Math.min(max, Math.max(min, drag.baseX + dx));
+  const min = 0, max = (tabs.length - 1) * drag.tw;
+  drag.x = Math.min(max, Math.max(min, drag.base + dx));
   indicator.style.transform = `translateX(${drag.x}px)`;
+  // 越界橡皮筋：整块面板轻微位移
+  const over = drag.base + dx < min ? (drag.base + dx) : (drag.base + dx > max ? (drag.base + dx - max) : 0);
+  bar.style.setProperty('--panel-x', Math.max(-4, Math.min(4, over * 0.12)) + 'px');
   e.preventDefault();
 });
 
 function endDrag() {
+  bar.classList.remove('pressing');
+  bar.style.setProperty('--panel-x', '0px');
   if (!drag) return;
-  const d = drag;
-  drag = null;
+  const d = drag; drag = null;
   indicator.classList.remove('dragging');
   if (!d.moved) return;
   suppressUntil = performance.now() + 350;
-  selectTab(Math.min(tabs.length - 1, Math.max(0, Math.round((d.x - PAD) / d.tabW))));
+  selectTab(Math.round(d.x / d.tw));
 }
 addEventListener('pointerup', endDrag);
 addEventListener('pointercancel', endDrag);
 
-if (supportsRefraction) {
-  bar.addEventListener('pointerdown', () => {
-    bar.classList.add('pressing');
-    rebuildMap(BEND(), 1.3);
-  });
-  addEventListener('pointerup', () => {
-    bar.classList.remove('pressing');
-    rebuildMap(BEND());
-  });
-}
+/* 尺寸 / DPR 变化时重建贴图 */
+new ResizeObserver(() => { rebuildMap(); placeIndicator(current, false); }).observe(bar);
+addEventListener('load', () => { rebuildMap(); placeIndicator(current, false); });
+addEventListener('resize', () => { rebuildMap(); placeIndicator(current, false); });
 
-/* ───────── 尺寸监听 ───────── */
-new ResizeObserver(() => { rebuildMap(BEND()); moveIndicator(tabs.find(t => t.classList.contains('active')) || tabs[0]); }).observe(bar);
-addEventListener('load', () => { rebuildMap(BEND()); moveIndicator(tabs[0]); });
-addEventListener('resize', () => { rebuildMap(BEND()); moveIndicator(tabs.find(t => t.classList.contains('active')) || tabs[0]); });
-
-/* 初始化 */
-rebuildMap(BEND());
-moveIndicator(tabs[0]);
+rebuildMap();
+placeIndicator(0, false);
 </script>
 </body>
 </html>
